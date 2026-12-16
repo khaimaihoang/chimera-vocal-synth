@@ -13,6 +13,7 @@ import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
 import { renderVocal, zip } from "../src/midisong/render.ts";
 import { SoundFont, splitSoundFont, wavSamples } from "../src/midisong/sf2.ts";
+import { vietnameseSyllables } from "../src/midisong/vietnamese.ts";
 
 const engine = await Chimera.load(new Uint8Array(readFileSync(WASM_PATH)));
 engine.loadDictionary(gunzipSync(readFileSync(new URL("../public/data/cmudict.txt.gz", import.meta.url))).toString());
@@ -59,6 +60,31 @@ describe("MIDI song page", () => {
     const song = phrases(mel, assign(mel, engine.syllables(lyricsOf(track), "en"), new Set(), "la", null).notes);
     const body = { female: 0, child: 0 };
     const r = await renderVocal(engine, song, { body, vibrato: 30, tension: 0.55, breathiness: 0.1, drift: 0.3, pressure: 9 }, 16000);
+    expect(r.peak).toBeGreaterThan(0.05);
+    expect(r.audio.every((x) => Number.isFinite(x))).toBe(true);
+  });
+
+  test("Vietnamese lyrics read into IPA syllables, tone marks as pitch bends", () => {
+    const { syllables, skipped } = vietnameseSyllables("Người yêu ơi, chiếc giường nó khoẻ quá. Gì thuý vẫy", 1);
+    expect(skipped).toEqual([]);
+    const read = syllables.map((s) => [s.onset.map((x) => x.ipa).join(""), s.nucleus.ipa, s.coda.map((x) => x.ipa).join("")].join("."));
+    expect(read).toEqual(["ŋ.ɨ.j", ".ie.w", ".ɤ.j", "c.ie.k", "z.ɨ.ŋ", "n.ɔ.", "xw.ɛ.", "kw.a.", "z.i.", "t̪w.i.", "v.ə.j"]);
+    expect(syllables[2].phraseEnd).toBe(true);
+    expect(syllables[7].phraseEnd).toBe(true);
+    // ngang has no bend; huyền falls, sắc rises, hỏi dips, ngã dips then rises
+    expect(syllables[1].pitch).toBeUndefined();
+    expect(syllables[0].pitch?.[0].st).toBeLessThan(0);
+    expect(syllables[3].pitch?.[0].st).toBeGreaterThan(0);
+    expect(syllables[6].pitch?.[0].at).toBe("middle");
+    expect(syllables[10].pitch?.map((b) => b.at)).toEqual(["middle", "end"]);
+    // nặng with no closing stop ends in a glottal catch
+    expect(vietnameseSyllables("mạ").syllables[0].coda.map((x) => x.ipa)).toEqual(["ʔ"]);
+  });
+
+  test("the voice sings Vietnamese with its tone bends: sound, no NaN", async () => {
+    const { syllables } = vietnameseSyllables("Một con vịt xòe ra hai cái cánh");
+    const notes = syllables.map((syl, i) => ({ midi: [57, 57, 59, 60, 60, 59, 57, 55][i], beats: 0.4, syl }));
+    const r = await renderVocal(engine, [{ t0: 0, notes, index: notes.map((_, i) => i) }], { body: { female: 1, child: 0 }, vibrato: 30, tension: 0.55, breathiness: 0.1, drift: 0.3, pressure: 9 }, 16000);
     expect(r.peak).toBeGreaterThan(0.05);
     expect(r.audio.every((x) => Number.isFinite(x))).toBe(true);
   });

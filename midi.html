@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CHIMERA hát MIDI</title>
-<meta name="claude:search" content="A web page that sings a MIDI file with the CHIMERA physical-modelling voice synthesizer. Open a MIDI file, pick the track the voice sings, type or import the lyrics, and hear it sung over the file's other instruments played from a General MIDI SoundFont. Dark vector-display look with a piano roll, track list, syllable-to-note map and WAV export, like a Vocaloid-style singing synth.">
+<meta name="claude:search" content="A web page that sings a MIDI file with the CHIMERA physical-modelling voice synthesizer. Open a MIDI file, pick the track the voice sings, type or import the lyrics (English, Turkish, Finnish or Vietnamese with its tones), and hear it sung over the file's other instruments played from a General MIDI SoundFont. Dark vector-display look with a piano roll, track list, syllable-to-note map and WAV export (in a zip), like a Vocaloid-style singing synth.">
 <style>
 :root{color-scheme:dark;--bg:#05080b;--panel:#0b1218;--line:#1d3a52;--ink:#d8ecfa;--soft:#8fb3cc;--accent:#4fb6f2;--hot:#ffb02e;--band:#2b5674;--dim:#3a4752}
 *{box-sizing:border-box;min-width:0}
@@ -46,6 +46,7 @@ label{display:flex;gap:8px;align-items:center;font-size:15px}
 select{min-height:40px;padding:4px 8px;font-size:16px}
 .ctl{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.5em;gap:6px 10px;align-items:center}
 .ctl output{color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
 input[type=range]{width:100%;accent-color:var(--accent);background:none;border:0}
 #map{display:flex;flex-wrap:wrap;gap:4px;max-height:260px;overflow:auto;padding:2px}
 #map button{min-height:44px;min-width:44px;padding:2px 6px;display:flex;flex-direction:column;align-items:center;line-height:1.15;border-radius:4px}
@@ -95,7 +96,8 @@ input[type=range]{width:100%;accent-color:var(--accent);background:none;border:0
       <h2>Lời</h2>
       <textarea id="lyrics" spellcheck="false" placeholder="Gõ lời bài hát. Mỗi âm tiết rơi vào một nốt, theo thứ tự. Dấu - giữ nguyên nguyên âm sang nốt kế tiếp. Xuống dòng là chỗ lấy hơi."></textarea>
       <div class="row">
-        <label>Ngôn ngữ <select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="fi">Suomi</option></select></label>
+        <label>Ngôn ngữ <select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="fi">Suomi</option><option value="vi">Tiếng Việt</option></select></label>
+        <label id="tones-row" hidden>Uốn dấu thanh <input id="tones" type="range" min="0" max="100" step="10" value="60" style="width:110px;vertical-align:middle"><output id="tones-v">60%</output></label>
         <button id="midilyrics" type="button" hidden>Lấy lời có sẵn trong MIDI</button>
       </div>
       <div class="row">

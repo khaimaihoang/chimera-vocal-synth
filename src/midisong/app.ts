@@ -10,6 +10,7 @@ import { PRE_ROLL, renderVocal, wav, zip, type VoiceOptions } from "./render.ts"
 import { SoundFont, wavSamples } from "./sf2.ts";
 import { bandNotes, GM, SoundFontPlayer, type PlayNote } from "./synth.ts";
 import { demoMidi } from "./demo.ts";
+import { vietnameseSyllables } from "./vietnamese.ts";
 import type { BodyMix, Lang, Syllable } from "../wasm/types.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -174,6 +175,7 @@ function pickVocal(i: number, fresh = false): void {
   skip = new Set();
   const words = i >= 0 ? lyricsOf(smf.tracks[i]) || smf.tracks.map(lyricsOf).find((x) => x) || "" : "";
   if (fresh || words) ($("lyrics") as HTMLTextAreaElement).value = words;
+  if (VIETNAMESE.test(words)) ($("lang") as HTMLSelectElement).value = "vi";
   $("midilyrics").hidden = !words;
   const body = BODIES[($("body") as HTMLSelectElement).value];
   ($("octave") as HTMLInputElement).value = String(suggestOctave(melody, body.center));
@@ -202,15 +204,26 @@ function renderTracks(): void {
 
 // ------------------------------------------------------------------ words onto notes
 
-function lang(): Lang {
-  return ($("lang") as HTMLSelectElement).value as Lang;
+function lang(): Lang | "vi" {
+  return ($("lang") as HTMLSelectElement).value as Lang | "vi";
 }
+
+/** Vietnamese letters no other language here writes: lyrics with them are sung as Vietnamese. */
+const VIETNAMESE = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 
 function relyric(): void {
   if (!engine) return;
   const text = ($("lyrics") as HTMLTextAreaElement).value;
   try {
-    syls = text.trim() ? engine.syllables(text, lang()) : [];
+    // Vietnamese typed while English is chosen: sing it as Vietnamese
+    if (lang() === "en" && VIETNAMESE.test(text)) ($("lang") as HTMLSelectElement).value = "vi";
+    const l = lang();
+    $("tones-row").hidden = l !== "vi";
+    if (l === "vi") {
+      const r = vietnameseSyllables(text, num("tones") / 100);
+      syls = r.syllables;
+      if (r.skipped.length) note(`Không đọc được ${r.skipped.length} từ như tiếng Việt, bỏ qua: ${r.skipped.slice(0, 8).join(", ")}`);
+    } else syls = text.trim() ? engine.syllables(text, l) : [];
   } catch (e) {
     syls = [];
     note(`Không tách được âm tiết: ${(e as Error).message}`);
@@ -625,6 +638,11 @@ function wire(): void {
     relyric();
   });
   $("lang").addEventListener("change", relyric);
+  $("tones").addEventListener("input", () => {
+    $("tones-v").textContent = `${num("tones")}%`;
+    clearTimeout(timer);
+    timer = window.setTimeout(relyric, 150);
+  });
   $("extra").addEventListener("change", remap);
   $("noskip").addEventListener("click", () => {
     skip = new Set();
