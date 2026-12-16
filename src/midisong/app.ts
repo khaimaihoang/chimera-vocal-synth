@@ -6,7 +6,7 @@
 import { Chimera } from "./chimera.ts";
 import { parseSmf, type Smf } from "./smf.ts";
 import { assign, lyricsOf, melodyOf, noteName, phrases, suggestOctave, type Assigned, type ExtraNotes, type MelodyNote, type SungPhrase } from "./melody.ts";
-import { PRE_ROLL, renderVocal, wav, type VoiceOptions } from "./render.ts";
+import { PRE_ROLL, renderVocal, wav, zip, type VoiceOptions } from "./render.ts";
 import { SoundFont, wavSamples } from "./sf2.ts";
 import { bandNotes, GM, SoundFontPlayer, type PlayNote } from "./synth.ts";
 import { demoMidi } from "./demo.ts";
@@ -478,8 +478,8 @@ async function exportWav(): Promise<void> {
     progress(0.5, "Đang trộn nhạc nền và giọng hát…");
     const out = await oc.startRendering();
     const file = wav([out.getChannelData(0), out.getChannelData(1)], rate);
-    await save(`${fileName || "chimera"}-sung.wav`, file);
-    progress(1, "Đã xuất WAV");
+    const saved = await save(`${fileName || "chimera"}-sung.wav`, file);
+    progress(1, saved.endsWith(".zip") ? `Đã xuất ${saved} (file WAV nằm trong file zip)` : `Đã xuất ${saved}`);
   } catch (e) {
     note(`Lỗi khi xuất: ${(e as Error).message}`);
   } finally {
@@ -488,14 +488,18 @@ async function exportWav(): Promise<void> {
   }
 }
 
-async function save(name: string, bytes: Uint8Array): Promise<void> {
+/** Saves the file; resolves to the name it went out as. */
+async function save(name: string, bytes: Uint8Array): Promise<string> {
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "audio/wav" });
   const claude = (window as unknown as { claude?: { use: (n: string) => Promise<{ save: (f: { filename: string; data: Blob }) => Promise<unknown> } | null> } }).claude;
   if (claude) {
     const d = await claude.use("downloads").catch(() => null);
     if (d) {
-      await d.save({ filename: name, data: blob });
-      return;
+      // claude.ai pages download no .wav files: the WAV goes inside a .zip (stored, not compressed)
+      const zipped = zip(name, bytes);
+      const zipName = name.replace(/\.wav$/i, "") + ".zip";
+      await d.save({ filename: zipName, data: new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" }) });
+      return zipName;
     }
   }
   const a = document.createElement("a");
@@ -505,6 +509,7 @@ async function save(name: string, bytes: Uint8Array): Promise<void> {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return name;
 }
 
 // ------------------------------------------------------------------ the roll

@@ -102,3 +102,55 @@ export function wav(channels: Float32Array[], sampleRate: number): Uint8Array {
     }
   return new Uint8Array(buf);
 }
+
+let crcTable: Uint32Array | null = null;
+
+function crc32(b: Uint8Array): number {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+  }
+  let c = 0xffffffff;
+  for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** A .zip holding one file, stored uncompressed (for hosts that download no .wav). */
+export function zip(name: string, data: Uint8Array): Uint8Array {
+  const fname = new TextEncoder().encode(name);
+  const crc = crc32(data);
+  const out = new Uint8Array(30 + fname.length + data.length + 46 + fname.length + 22);
+  const d = new DataView(out.buffer);
+  const head = (o: number, central: boolean) => {
+    d.setUint32(o, central ? 0x02014b50 : 0x04034b50, true);
+    let p = o + 4;
+    if (central) d.setUint16(p, 20, true), (p += 2); // made by
+    d.setUint16(p, 20, true); // version needed
+    d.setUint16(p + 2, 0x0800, true); // UTF-8 name
+    d.setUint16(p + 4, 0, true); // stored
+    d.setUint16(p + 6, 0, true); // time
+    d.setUint16(p + 8, 0x21, true); // date: 1980-01-01
+    d.setUint32(p + 10, crc, true);
+    d.setUint32(p + 14, data.length, true);
+    d.setUint32(p + 18, data.length, true);
+    d.setUint16(p + 22, fname.length, true);
+    p += 26; // extra length 0 (and, central: comment, disk, attributes, offset 0)
+    if (central) p += 14; // comment length, disk, attributes and local header offset: all 0
+    out.set(fname, p);
+    return p + fname.length;
+  };
+  let o = head(0, false);
+  out.set(data, o);
+  const cd = o + data.length;
+  o = head(cd, true);
+  d.setUint32(o, 0x06054b50, true);
+  d.setUint16(o + 8, 1, true);
+  d.setUint16(o + 10, 1, true);
+  d.setUint32(o + 12, o - cd, true);
+  d.setUint32(o + 16, cd, true);
+  return out;
+}

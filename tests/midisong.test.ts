@@ -11,7 +11,7 @@ import { demoMidi } from "../src/midisong/demo.ts";
 import { assign, lyricsOf, melodyOf, phrases } from "../src/midisong/melody.ts";
 import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
-import { renderVocal } from "../src/midisong/render.ts";
+import { renderVocal, zip } from "../src/midisong/render.ts";
 import { SoundFont, splitSoundFont, wavSamples } from "../src/midisong/sf2.ts";
 
 const engine = await Chimera.load(new Uint8Array(readFileSync(WASM_PATH)));
@@ -61,6 +61,18 @@ describe("MIDI song page", () => {
     const r = await renderVocal(engine, song, { body, vibrato: 30, tension: 0.55, breathiness: 0.1, drift: 0.3, pressure: 9 }, 16000);
     expect(r.peak).toBeGreaterThan(0.05);
     expect(r.audio.every((x) => Number.isFinite(x))).toBe(true);
+  });
+
+  test("the WAV export's zip (claude.ai pages download no .wav) holds the file with its CRC", () => {
+    const z = zip("é.wav", new TextEncoder().encode("hello"));
+    const d = new DataView(z.buffer);
+    expect(d.getUint32(0, true)).toBe(0x04034b50);
+    expect(d.getUint32(14, true)).toBe(0x3610a686);
+    const end = z.length - 22;
+    expect(d.getUint32(end, true)).toBe(0x06054b50);
+    const cd = d.getUint32(end + 16, true);
+    expect(d.getUint32(cd, true)).toBe(0x02014b50);
+    expect(d.getUint32(end + 12, true)).toBe(end - cd);
   });
 
   test("a SoundFont split into WAV samples and preset tables reads back the same", () => {
