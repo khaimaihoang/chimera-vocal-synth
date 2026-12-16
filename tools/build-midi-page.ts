@@ -17,7 +17,7 @@ import { splitSoundFont } from "../src/midisong/sf2.ts";
 const args = process.argv.slice(2);
 const sfAt = args.indexOf("--sf2");
 const sf2 = sfAt >= 0 ? args[sfAt + 1] : null;
-const out = args.find((a, i) => !a.startsWith("--") && i !== sfAt + 1) ?? "dist-midi";
+const out = args.find((a, i) => !a.startsWith("--") && (sfAt < 0 || i !== sfAt + 1)) ?? "dist-midi";
 const root = join(import.meta.dir, "..");
 
 if (!existsSync(join(root, "src/wasm/chimera.wasm"))) {

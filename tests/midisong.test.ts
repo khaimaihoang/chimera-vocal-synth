@@ -9,7 +9,7 @@ import { WASM_PATH } from "./harness.ts";
 import { parseSmf, writeSmf } from "../src/midisong/smf.ts";
 import { demoMidi } from "../src/midisong/demo.ts";
 import { assign, lyricsOf, melodyOf, phrases } from "../src/midisong/melody.ts";
-import { performance as band } from "../src/midisong/synth.ts";
+import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
 import { renderVocal } from "../src/midisong/render.ts";
 import { SoundFont, splitSoundFont, wavSamples } from "../src/midisong/sf2.ts";

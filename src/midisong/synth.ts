@@ -36,7 +36,7 @@ interface Chan {
 }
 
 /** Every note of the given tracks with its channel's state at the time, in start order. */
-export function performance(smf: Smf, tracks: ReadonlySet<number>): PlayNote[] {
+export function bandNotes(smf: Smf, tracks: ReadonlySet<number>): PlayNote[] {
   type Ev = { t: number; order: number; track: number; f: () => void };
   const ch: Chan[] = Array.from({ length: 16 }, (_, i) => ({ program: 0, bank: i === 9 ? 128 : 0, vol: 100, expr: 127, pan: 64, bend: 0, range: 2, rpn: -1 }));
   const pedal: [number, number][][] = Array.from({ length: 16 }, () => []); // [down, up] intervals

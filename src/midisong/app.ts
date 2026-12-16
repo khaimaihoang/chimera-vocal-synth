@@ -8,7 +8,7 @@ import { parseSmf, type Smf } from "./smf.ts";
 import { assign, lyricsOf, melodyOf, noteName, phrases, suggestOctave, type Assigned, type ExtraNotes, type MelodyNote, type SungPhrase } from "./melody.ts";
 import { PRE_ROLL, renderVocal, wav, type VoiceOptions } from "./render.ts";
 import { SoundFont, wavSamples } from "./sf2.ts";
-import { GM, performance, SoundFontPlayer, type PlayNote } from "./synth.ts";
+import { bandNotes, GM, SoundFontPlayer, type PlayNote } from "./synth.ts";
 import { demoMidi } from "./demo.ts";
 import type { BodyMix, Lang, Syllable } from "../wasm/types.ts";
 
@@ -298,7 +298,7 @@ async function renderIfNeeded(): Promise<boolean> {
 }
 
 function band(): PlayNote[] {
-  return smf ? performance(smf, played) : [];
+  return smf ? bandNotes(smf, played) : [];
 }
 
 function songEnd(notes: PlayNote[]): number {
