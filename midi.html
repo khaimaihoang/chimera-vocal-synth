@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHIMERA hát MIDI</title>
+<meta name="claude:search" content="A web page that sings a MIDI file with the CHIMERA physical-modelling voice synthesizer. Open a MIDI file, pick the track the voice sings, type or import the lyrics, and hear it sung over the file's other instruments played from a General MIDI SoundFont. Dark vector-display look with a piano roll, track list, syllable-to-note map and WAV export, like a Vocaloid-style singing synth.">
+<style>
+:root{color-scheme:dark;--bg:#05080b;--panel:#0b1218;--line:#1d3a52;--ink:#d8ecfa;--soft:#8fb3cc;--accent:#4fb6f2;--hot:#ffb02e;--band:#2b5674;--dim:#3a4752}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Archivo",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:end;gap:12px 24px;padding:20px clamp(16px,4vw,40px) 12px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.05;letter-spacing:-.01em}
+h1 span{color:var(--accent)}
+header p{margin:0;color:var(--soft);max-width:60ch}
+main{max-width:1240px;margin:0 auto;padding:16px clamp(16px,4vw,40px) 40px;display:grid;gap:16px}
+.open{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.file,select,input,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+button,.file{min-height:44px;padding:8px 16px;cursor:pointer}
+button:hover,.file:hover{border-color:var(--accent)}
+button:focus-visible,.file:focus-within,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.main{background:var(--accent);color:#03121e;border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.6;cursor:default}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.file{display:inline-flex;align-items:center;position:relative}
+#roll{width:100%;height:clamp(220px,38vh,380px);display:block;background:#020406;border:1px solid var(--line);border-radius:8px}
+.transport{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.meter{flex:1 1 220px;height:8px;background:var(--panel);border-radius:4px;overflow:hidden}
+#bar{height:100%;width:0;background:var(--accent);transition:width .2s}
+#status{color:var(--soft);font-size:14px;flex:1 1 100%}
+#note{color:var(--soft);font-size:14px;margin:0;min-height:1.5em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+h2{margin:0 0 10px;font-size:18px}
+table{width:100%;border-collapse:collapse}
+td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:middle}
+td:first-child,td:nth-child(2){width:44px;text-align:center}
+td small{display:block;color:var(--soft);font-size:13px}
+tr.on b{color:var(--accent)}
+th{font-size:13px;color:var(--soft);font-weight:500;text-align:center;padding:0 4px 4px}
+th:last-child{text-align:left}
+input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+textarea{width:100%;min-height:130px;padding:8px 10px;font-size:16px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+label{display:flex;gap:8px;align-items:center;font-size:15px}
+select{min-height:40px;padding:4px 8px;font-size:16px}
+.ctl{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.5em;gap:6px 10px;align-items:center}
+.ctl output{color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);background:none;border:0}
+#map{display:flex;flex-wrap:wrap;gap:4px;max-height:260px;overflow:auto;padding:2px}
+#map button{min-height:44px;min-width:44px;padding:2px 6px;display:flex;flex-direction:column;align-items:center;line-height:1.15;border-radius:4px}
+#map b{font-size:15px}#map small{font-size:12px;color:var(--soft)}
+#map .fill b{color:var(--soft);font-style:italic}
+#map .skip,#map .mute{opacity:.45}
+#counts{color:var(--soft);font-size:14px;margin:8px 0 0}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){#bar{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>CHIMERA <span>hát MIDI</span></h1>
+  <p>Mở file MIDI, chọn track để giọng hát, gõ lời. Các track còn lại phát bằng nhạc cụ gốc của file.</p>
+</header>
+<main>
+  <div class="open">
+    <label class="file">Mở file MIDI…<input id="file" type="file" accept=".mid,.midi,.kar,.rmi,audio/midi"></label>
+    <button id="demo" type="button">Thử bài mẫu</button>
+    <span class="hint">Hoặc kéo thả file .mid vào trang.</span>
+  </div>
+
+  <canvas id="roll" aria-label="Piano roll: nốt giọng hát và nhạc nền"></canvas>
+
+  <div class="transport">
+    <button id="play" class="main" type="button">Hát</button>
+    <button id="stop" type="button">Dừng</button>
+    <button id="wav" type="button">Xuất WAV</button>
+    <div class="meter"><div id="bar"></div></div>
+    <div id="status">Đang tải…</div>
+  </div>
+  <p id="note"></p>
+
+  <div id="song" class="grid" hidden>
+    <section class="card">
+      <h2 id="songname">Bài hát</h2>
+      <table>
+        <thead><tr><th>Hát</th><th>Phát</th><th>Track</th></tr></thead>
+        <tbody id="tracks"></tbody>
+      </table>
+      <p class="hint">Nhạc nền: <span id="sfname">GeneralUser GS (tải khi bấm Hát)</span>.
+        <label class="file" style="display:inline-flex;min-height:36px;padding:4px 10px;margin-top:6px">Dùng file .sf2 khác…<input id="sffile" type="file" accept=".sf2"></label></p>
+    </section>
+
+    <section class="card">
+      <h2>Lời</h2>
+      <textarea id="lyrics" spellcheck="false" placeholder="Gõ lời bài hát. Mỗi âm tiết rơi vào một nốt, theo thứ tự. Dấu - giữ nguyên nguyên âm sang nốt kế tiếp. Xuống dòng là chỗ lấy hơi."></textarea>
+      <div class="row">
+        <label>Ngôn ngữ <select id="lang"><option value="en">English</option><option value="tr">Türkçe</option><option value="fi">Suomi</option></select></label>
+        <button id="midilyrics" type="button" hidden>Lấy lời có sẵn trong MIDI</button>
+      </div>
+      <div class="row">
+        <label>Nốt thừa <select id="extra">
+          <option value="la">hát "la"</option>
+          <option value="hold">giữ nguyên âm cuối</option>
+          <option value="repeat">lặp lại lời</option>
+          <option value="silent">để im</option>
+        </select></label>
+      </div>
+      <p class="hint">Tiếng Hàn, Nhật, Nga và pinyin được nhận theo chữ viết. Tiếng Việt chưa có bộ đọc riêng.</p>
+    </section>
+
+    <section class="card">
+      <h2>Giọng</h2>
+      <div class="ctl">
+        <span>Giọng</span><select id="body"><option value="male">Nam</option><option value="female">Nữ</option><option value="child">Trẻ em</option></select><span></span>
+        <span>Quãng tám giọng</span><input id="octave" type="range" min="-3" max="3" step="1" value="0"><output id="octave-v">0</output>
+        <span>Dịch tông cả bài</span><input id="transpose" type="range" min="-12" max="12" step="1" value="0"><output id="transpose-v">0</output>
+        <span>Tempo</span><input id="tempo" type="range" min="50" max="150" step="5" value="100"><output id="tempo-v">100%</output>
+        <span>Rung (cent)</span><input id="vibrato" type="range" min="0" max="100" step="5" value="35"><output id="vibrato-v">35</output>
+        <span>Âm lượng giọng</span><input id="vvol" type="range" min="0" max="150" step="5" value="100"><output id="vvol-v">100%</output>
+        <span>Âm lượng nhạc</span><input id="mvol" type="range" min="0" max="150" step="5" value="100"><output id="mvol-v">100%</output>
+      </div>
+      <div class="row"><label><input id="robot" type="checkbox"> Giọng robot (không rung, cao độ đứng, kiểu TTS cũ)</label></div>
+    </section>
+
+    <section class="card" style="grid-column:1/-1">
+      <h2>Lời trên từng nốt</h2>
+      <div id="map"></div>
+      <p id="counts"></p>
+      <div class="row"><span class="hint">Bấm một nốt để bỏ qua nó (lời dồn sang nốt sau); bấm lại để hát lại.</span><button id="noskip" type="button">Bỏ hết đánh dấu</button></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="./src/midisong/app.ts"></script>
+</body>
+</html>

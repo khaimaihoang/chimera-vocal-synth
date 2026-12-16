@@ -8,3 +8,7 @@ src/wasm/chimera.wasm
 
 # duet shows (?show=<id>) are made locally and are never published: often covers of songs we have no rights to
 public/shows/
+
+# the MIDI song page: its build (tools/build-midi-page.ts) and the General MIDI SoundFont it plays (not ours to commit)
+dist-midi/
+public/soundfonts/
