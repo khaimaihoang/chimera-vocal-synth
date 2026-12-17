@@ -3,10 +3,16 @@
  * sounds closely, so each written syllable is read by rule into IPA segments the engine already
  * has, and its tone mark becomes pitch bends inside the note.
  *
- * Northern (Hà Nội) speech: d gi r → z, s x → s, ch tr → c. What the engine has no sound for is
- * approximated: the implosives ɓ ɗ as b d, the centring diphthongs iê uô ươ as the nearest
- * nucleus it can glide (ie, ʊɔ) or their first vowel (ư), the off-glides of ai ao ui… as the
- * glides j w after the vowel. Wants a native speaker's ear, as every front end does.
+ * Northern (Hà Nội) speech: d gi r → z, s x → s, ch tr → tɕ, anh ach ênh êch with the off-glide
+ * Hà Nội gives them ([ajŋ] [ajk]). What the engine has no sound for is approximated: the
+ * implosives ɓ ɗ as b d, the centring diphthongs iê uô ươ as the nearest nucleus it can glide
+ * (ie, ʊɔ) or their first vowel (ư). An off-glide (ai ao âu ui…) joins its vowel as one of the
+ * engine's falling diphthongs where it has one, and stays a glide j w after the vowel where not.
+ *
+ * Sung like Mandarin, whose rhymes are built the same way: the rhyme's end (an off-glide, a final
+ * nasal or stop) is one short closing movement at the end of the note, not a consonant held on its
+ * own. Held as the engine's default coda, lòng and nắng sang as [lɔ]+[ŋ], two sounds, which a
+ * listener heard as not Vietnamese. Wants a native speaker's ear, as every front end does.
  */
 import type { Bend, Segment, Syllable } from "../wasm/types.ts";
 
@@ -37,6 +43,13 @@ function bends(tone: Tone, strength: number): Bend[] {
   }
 }
 
+/** Mandarin's sung rhyme timing (crates/chimera/src/phonetics/mandarin.rs), which fits Vietnamese's
+ * rhymes too: the ending's closing movement (s), the share of the vowel nasalised before a final
+ * nasal, and the share of the time between vowels the consonants may take. */
+const CLOSING = 0.2;
+const NASAL_LEAD = 0.6;
+const ONSET_SHARE = 0.55;
+
 const VOWELS = "aăâeêioôơuưy";
 const isVowel = (c: string | undefined) => !!c && VOWELS.includes(c);
 
@@ -49,8 +62,8 @@ const ONSETS: [string, Segment[]][] = [
   ["kh", [{ ipa: "x" }]],
   ["ph", [{ ipa: "f" }]],
   ["th", [{ ipa: "t̪", aspirated: true, vot: 0.06 }]],
-  ["tr", [{ ipa: "c", aspirated: false }]],
-  ["ch", [{ ipa: "c", aspirated: false }]],
+  ["tr", [{ ipa: "tɕ", aspirated: false }]],
+  ["ch", [{ ipa: "tɕ", aspirated: false }]],
   ["qu", [{ ipa: "k", aspirated: false }, { ipa: "w" }]],
   ["b", [{ ipa: "b" }]],
   ["c", [{ ipa: "k", aspirated: false }]],
@@ -163,7 +176,64 @@ export function readSyllable(word: string): { onset: Segment[]; nucleus: string;
   if (!nucleus) return null;
   // a before an off-glide u y is the short ă (au, ay), â's before them too (âu, ây)
   if (nucleus === "a" && (codaSpelling === "u" || codaSpelling === "y")) nucleus = "ɐ";
+  // Hà Nội's anh ach ênh êch glide to i before the closure ([ajŋ] [ajk] [ejŋ] [ejk])
+  if ((codaSpelling === "nh" || codaSpelling === "ch") && (nucleus === "a" || nucleus === "e")) {
+    nucleus = nucleus === "a" ? "aɪ" : "eɪ";
+    coda = [{ ipa: codaSpelling === "nh" ? "ŋ" : "k" }];
+  }
+  // an off-glide joins its vowel where the engine has that falling diphthong
+  const glide = coda[0]?.ipa;
+  if (glide === "j" || glide === "w") {
+    const d = DIPHTHONGS[nucleus + glide];
+    if (d) {
+      nucleus = d;
+      coda = [];
+    }
+  }
   return { onset, nucleus, coda };
+}
+
+/** Vowel + off-glide → the engine's falling diphthong (or a triphthong it holds on its middle). */
+const DIPHTHONGS: Record<string, string> = {
+  aj: "aɪ", // ai
+  ɐj: "aɪ", // ay
+  aw: "aʊ", // ao
+  ɐw: "aʊ", // au
+  ɔj: "ɔɪ", // oi
+  oj: "oi", // ôi
+  əw: "əʊ", // âu
+  ew: "eu̝", // êu
+  iw: "iu̝", // iu
+  uj: "u̝i", // ui
+  // (iêu stays ie + w: the engine's iəʊ holds its middle, and yêu sang as yơu)
+};
+
+/** Sung lengths (s) of the consonants that end a rhyme: short, the vowel moving into them. */
+const CODA_DUR: Record<string, number> = { "ŋ": 0.08, "ɲ": 0.07, n: 0.07, m: 0.07, p: 0.06, "t̪": 0.06, k: 0.06, c: 0.06, j: 0.08, w: 0.08, "ʔ": 0.05 };
+
+/** Onset lengths where the engine's defaults blur Vietnamese (as Mandarin found: n heard as y). */
+const ONSET_DUR: Record<string, number> = { n: 0.09, m: 0.09, "ŋ": 0.09, "ɲ": 0.09, f: 0.13, "tɕ": 0.08 };
+
+/** How long after the onset the voice starts (s): a burst, an aspiration, a fricative's release. */
+function voiceLag(onset: Segment[]): number | undefined {
+  const c = onset.filter((s) => s.ipa !== "w").pop();
+  if (!c) return undefined;
+  if (c.aspirated) return c.vot ?? 0.06;
+  switch (c.ipa) {
+    case "p":
+    case "t̪":
+    case "k":
+      return 0.015;
+    case "tɕ":
+      return 0.018;
+    case "f":
+    case "x":
+      return 0.027;
+    case "s":
+      return 0.034;
+    default:
+      return undefined;
+  }
 }
 
 /** Lower case, the tone mark taken off, the vowel's own marks kept. */
@@ -194,7 +264,7 @@ export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllabl
       continue;
     }
     if (/^[-~]+$/.test(tok)) {
-      if (last) out.push({ ...last, text: "~", onset: [], coda: last.coda, melisma: true, phraseEnd: false, pitch: undefined });
+      if (last) out.push({ ...last, text: "~", onset: [], coda: last.coda, melisma: true, phraseEnd: false, pitch: undefined, voiceLag: undefined });
       continue;
     }
     const { bare, tone } = splitTone(tok);
@@ -207,14 +277,21 @@ export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllabl
     // nặng without a closing consonant ends in a glottal catch
     if (tone === "nang" && !coda.some((c) => "ptkc".includes(c.ipa[0]))) coda.push({ ipa: "ʔ" });
     const pitch = toneStrength > 0 ? bends(tone, toneStrength) : [];
+    // a syllable written with no initial starts with a soft glottal catch (anh, ơi, uống)
+    const onset = r.onset.length ? r.onset : [{ ipa: "ʔ" }];
+    const lag = voiceLag(onset);
     out.push({
       text: tok,
-      onset: r.onset,
+      onset: onset.map((c) => (ONSET_DUR[c.ipa] ? { ...c, dur: ONSET_DUR[c.ipa] } : c)),
       nucleus: { ipa: r.nucleus, stress: 1 },
-      coda,
+      coda: coda.map((c) => ({ ...c, dur: CODA_DUR[c.ipa] ?? 0.06 })),
       wordEnd: true,
       phraseEnd: false,
       ...(pitch.length ? { pitch } : {}),
+      closing: CLOSING,
+      onsetShare: ONSET_SHARE,
+      ...(coda.length && "mnŋɲ".includes(coda[0].ipa) ? { nasalLead: NASAL_LEAD } : {}),
+      ...(lag ? { voiceLag: lag } : {}),
     });
   }
   return { syllables: out, skipped };

@@ -68,7 +68,7 @@ describe("MIDI song page", () => {
     const { syllables, skipped } = vietnameseSyllables("Người yêu ơi, chiếc giường nó khoẻ quá. Gì thuý vẫy", 1);
     expect(skipped).toEqual([]);
     const read = syllables.map((s) => [s.onset.map((x) => x.ipa).join(""), s.nucleus.ipa, s.coda.map((x) => x.ipa).join("")].join("."));
-    expect(read).toEqual(["ŋ.ɨ.j", ".ie.w", ".ɤ.j", "c.ie.k", "z.ɨ.ŋ", "n.ɔ.", "xw.ɛ.", "kw.a.", "z.i.", "t̪w.i.", "v.ə.j"]);
+    expect(read).toEqual(["ŋ.ɨ.j", "ʔ.ie.w", "ʔ.ɤ.j", "tɕ.ie.k", "z.ɨ.ŋ", "n.ɔ.", "xw.ɛ.", "kw.a.", "z.i.", "t̪w.i.", "v.ə.j"]);
     expect(syllables[2].phraseEnd).toBe(true);
     expect(syllables[7].phraseEnd).toBe(true);
     // ngang has no bend; huyền falls, sắc rises, hỏi dips, ngã dips then rises
@@ -79,6 +79,20 @@ describe("MIDI song page", () => {
     expect(syllables[10].pitch?.map((b) => b.at)).toEqual(["middle", "end"]);
     // nặng with no closing stop ends in a glottal catch
     expect(vietnameseSyllables("mạ").syllables[0].coda.map((x) => x.ipa)).toEqual(["ʔ"]);
+  });
+
+  test("Vietnamese rhymes sing as one closing movement, as Mandarin's do (lòng was lɔ + a held ŋ)", () => {
+    const { syllables } = vietnameseSyllables("nắng lòng chàng đông anh sách hai cau");
+    const read = syllables.map((s) => [s.onset.map((x) => x.ipa).join(""), s.nucleus.ipa, s.coda.map((x) => x.ipa).join("")].join("."));
+    expect(read).toEqual(["n.ɐ.ŋ", "l.ɔ.ŋ", "tɕ.a.ŋ", "d.o.ŋ", "ʔ.aɪ.ŋ", "s.aɪ.k", "h.aɪ.", "k.aʊ."]);
+    for (const s of syllables) {
+      expect(s.closing).toBe(0.2);
+      expect(s.onsetShare).toBe(0.55);
+      for (const c of s.coda) expect(c.dur).toBeLessThanOrEqual(0.08);
+    }
+    // the vowel before a final nasal is nasalised, before a stop it isn't
+    expect(syllables[1].nasalLead).toBe(0.6);
+    expect(syllables[5].nasalLead).toBeUndefined();
   });
 
   test("the voice sings Vietnamese with its tone bends: sound, no NaN", async () => {
