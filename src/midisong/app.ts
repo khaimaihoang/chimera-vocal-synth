@@ -5,7 +5,7 @@
  */
 import { Chimera } from "./chimera.ts";
 import { parseSmf, type Smf } from "./smf.ts";
-import { assign, lyricsOf, melodyOf, noteName, phrases, suggestOctave, type Assigned, type ExtraNotes, type MelodyNote, type SungPhrase } from "./melody.ts";
+import { assign, holdEnds, lyricsOf, melodyOf, noteName, phrases, suggestOctave, type Assigned, type ExtraNotes, type MelodyNote, type SungPhrase } from "./melody.ts";
 import { PRE_ROLL, renderVocal, wav, zip, type VoiceOptions } from "./render.ts";
 import { SoundFont, wavSamples } from "./sf2.ts";
 import { bandNotes, GM, SoundFontPlayer, type PlayNote } from "./synth.ts";
@@ -237,6 +237,7 @@ function remap(): void {
   assigned = r.notes;
   song = phrases(melody, assigned, shiftVocal(), speed());
   if (lang() === "vi") song = song.map(vietnamesePhrase);
+  song = holdEnds(song, melody, speed(), sustain());
   vocal = null;
   const sung = assigned.filter((a) => a.syl).length;
   const lyricNotes = assigned.filter((a) => a.from >= 0).length;
@@ -262,6 +263,8 @@ function remap(): void {
 
 const num = (id: string) => Number(($(id) as HTMLInputElement).value);
 const speed = () => num("tempo") / 100;
+/** How much longer a phrase's last note is held (s): the Ngân box, when ticked. */
+const sustain = () => (($("sustain-on") as HTMLInputElement).checked ? Math.max(0, num("sustain") || 0) / 1000 : 0);
 const shiftAll = () => num("transpose");
 const shiftVocal = () => shiftAll() + 12 * num("octave");
 
@@ -645,6 +648,10 @@ function wire(): void {
     timer = window.setTimeout(relyric, 150);
   });
   $("extra").addEventListener("change", remap);
+  $("sustain-on").addEventListener("change", remap);
+  $("sustain").addEventListener("input", () => {
+    if (($("sustain-on") as HTMLInputElement).checked) remap();
+  });
   $("noskip").addEventListener("click", () => {
     skip = new Set();
     remap();

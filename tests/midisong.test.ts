@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { WASM_PATH } from "./harness.ts";
 import { parseSmf, writeSmf } from "../src/midisong/smf.ts";
 import { demoMidi } from "../src/midisong/demo.ts";
-import { assign, lyricsOf, melodyOf, phrases } from "../src/midisong/melody.ts";
+import { assign, holdEnds, lyricsOf, melodyOf, phrases, SUSTAIN_GAP } from "../src/midisong/melody.ts";
 import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
 import { renderVocal, zip } from "../src/midisong/render.ts";
@@ -96,6 +96,28 @@ describe("MIDI song page", () => {
     // Hà Nội's other rhymes: ung ôc round into the final, inh opens to ɪ, oo (xoong) stays [ɔ]
     const more = vietnameseSyllables("cũng bốc tình xoong").syllables.map((s) => s.nucleus.ipa + s.coda.map((x) => x.ipa).join(""));
     expect(more).toEqual(["ʊŋ", "əʊ̠k", "ɪɲ", "ɔŋ"]);
+  });
+
+  test("Ngân holds a staccato phrase's last note longer, up to a breath before the next note", () => {
+    // three staccato notes: a, b (a rest after it), then c 1 s after b
+    const mel = [
+      { t: 0, dur: 0.2, midi: 60 },
+      { t: 0.3, dur: 0.2, midi: 62 },
+      { t: 1.3, dur: 0.2, midi: 64 },
+    ];
+    const { syllables } = vietnameseSyllables("a ba ca");
+    const song = phrases(mel, assign(mel, syllables, new Set(), "la", null).notes);
+    expect(song.length).toBe(2);
+    const last = (s: typeof song) => s.map((p) => +p.notes[p.notes.length - 1].beats.toFixed(3));
+    expect(last(song)).toEqual([0.2, 0.2]);
+    expect(last(holdEnds(song, mel, 1, 0.4))).toEqual([0.6, 0.6]);
+    // capped a breath before the next note; the track's last note has nothing after it
+    expect(last(holdEnds(song, mel, 1, 5))).toEqual([+(1.0 - SUSTAIN_GAP).toFixed(3), 5.2]);
+    // at double speed the room halves
+    const fast = phrases(mel, assign(mel, syllables, new Set(), "la", null).notes, 0, 2);
+    expect(last(holdEnds(fast, mel, 2, 5))[0]).toBeCloseTo(0.5 - SUSTAIN_GAP);
+    // never shorter than written, and off by default
+    expect(last(holdEnds(song, mel, 1, 0))).toEqual([0.2, 0.2]);
   });
 
   test("người+hầu shares one note: two syllables, the note split evenly, the line end on the last", () => {

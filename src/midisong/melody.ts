@@ -18,6 +18,9 @@ export interface MelodyNote {
 const CHORD = 0.03;
 /** a gap longer than this between two notes is a rest: the phrase ends and the voice breathes (s) */
 export const REST_GAP = 0.18;
+/** A held-on note (`phrases`' sustain) ends this long (s) before the next note: a breath, and room
+ * for the next word's first consonant. */
+export const SUSTAIN_GAP = 0.12;
 /** notes shorter than this are dropped (grace notes, glitches) (s) */
 const MIN_NOTE = 0.04;
 
@@ -177,6 +180,26 @@ export function phrases(melody: MelodyNote[], notes: Assigned[], shift = 0, spee
     p.notes.forEach((n, i) => (n.syl = { ...n.syl, phraseEnd: i === p.notes.length - 1 || n.syl.phraseEnd }));
   }
   return out;
+}
+
+/**
+ * Each phrase's last note held `sustain` (s) longer, but ending a breath (`SUSTAIN_GAP`) before the
+ * track's next note, and never shorter than written: many MIDI files write their melody staccato,
+ * and sung as written its words were clipped. After any splitting of notes (Vietnamese's
+ * người+hầu), so only the last syllable is held. `speed` as `phrases` took it.
+ */
+export function holdEnds(song: SungPhrase[], melody: MelodyNote[], speed: number, sustain: number): SungPhrase[] {
+  if (!(sustain > 0)) return song;
+  return song.map((p) => {
+    const k = p.notes.length - 1;
+    if (k < 0) return p;
+    const start = p.t0 + p.notes.slice(0, k).reduce((s, n) => s + n.beats, 0);
+    const next = melody[p.index[k] + 1];
+    const room = next ? next.t / speed - start - SUSTAIN_GAP : Infinity;
+    const n = p.notes[k];
+    const beats = Math.max(n.beats, Math.min(n.beats + sustain, room));
+    return { ...p, notes: [...p.notes.slice(0, k), { ...n, beats }] };
+  });
 }
 
 const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];

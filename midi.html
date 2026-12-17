@@ -88,6 +88,11 @@ input[type=range]{width:100%;accent-color:var(--accent);background:none;border:0
         <thead><tr><th>Hát</th><th>Phát</th><th>Track</th></tr></thead>
         <tbody id="tracks"></tbody>
       </table>
+      <div class="row">
+        <label><input id="sustain-on" type="checkbox"> Ngân</label>
+        <label>thêm <input id="sustain" type="number" min="0" max="5000" step="50" value="400" style="width:80px"> ms</label>
+        <span class="hint" style="margin:0">nốt cuối mỗi câu, tới sát nốt kế tiếp</span>
+      </div>
       <p class="hint">Nhạc nền: <span id="sfname">GeneralUser GS (tải khi bấm Hát)</span>.
         <label class="file" style="display:inline-flex;min-height:36px;padding:4px 10px;margin-top:6px">Dùng file .sf2 khác…<input id="sffile" type="file" accept=".sf2"></label></p>
     </section>
@@ -108,7 +113,7 @@ input[type=range]{width:100%;accent-color:var(--accent);background:none;border:0
           <option value="silent">để im</option>
         </select></label>
       </div>
-      <p class="hint">Tiếng Hàn, Nhật, Nga và pinyin được nhận theo chữ viết. Tiếng Việt chưa có bộ đọc riêng.</p>
+      <p class="hint">Tiếng Hàn, Nhật, Nga và pinyin được nhận theo chữ viết. Tiếng Việt đọc theo giọng Bắc, có dấu thanh.</p>
     </section>
 
     <section class="card">
