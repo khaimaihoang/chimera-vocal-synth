@@ -3,8 +3,11 @@
  * sounds closely, so each written syllable is read by rule into IPA segments the engine already
  * has, and its tone mark becomes pitch bends inside the note.
  *
- * Northern (Hà Nội) speech: d gi r → z, s x → s, ch tr → tɕ, anh ach ênh êch with the off-glide
- * Hà Nội gives them ([ajŋ] [ajk]). What the engine has no sound for is approximated: the
+ * Northern (Hà Nội) speech: d gi r → z, s x → s, ch tr → tɕ, and the rhymes Hà Nội moves (Kirby
+ * 2011, "Vietnamese (Hanoi Vietnamese)", JIPA 41(3)): anh ach ênh êch glide to i before the closure
+ * ([ăjŋ̟] [ə̆jk̟]), inh ich open to [ɪ], and ong ông ung (oc ôc uc) round into their final
+ * ([ăwŋ͡m] [ə̆wŋ͡m] [ʊŋ͡m]: the engine has no lip closure at the same time as the velar one, so
+ * the rounding glide carries it). What the engine has no sound for is approximated: the
  * implosives ɓ ɗ as b d, the centring diphthongs iê uô ươ as the nearest nucleus it can glide
  * (ie, ʊɔ) or their first vowel (ư). An off-glide (ai ao âu ui…) joins its vowel as one of the
  * engine's falling diphthongs where it has one, and stays a glide j w after the vowel where not.
@@ -14,7 +17,8 @@
  * own. Held as the engine's default coda, lòng and nắng sang as [lɔ]+[ŋ], two sounds, which a
  * listener heard as not Vietnamese. Wants a native speaker's ear, as every front end does.
  */
-import type { Bend, Segment, Syllable } from "../wasm/types.ts";
+import type { Bend, Segment, SungNote, Syllable } from "../wasm/types.ts";
+import type { SungPhrase } from "./melody.ts";
 
 /** The six tones: ngang (none), huyền, sắc, hỏi, ngã, nặng. */
 export type Tone = "ngang" | "huyen" | "sac" | "hoi" | "nga" | "nang";
@@ -26,7 +30,7 @@ function bends(tone: Tone, strength: number): Bend[] {
   const s = (st: number) => st * strength;
   switch (tone) {
     case "huyen":
-      return [{ at: "end", len: 0.6, max: 0.35, st: s(-2) }];
+      return [{ at: "end", len: 0.6, max: 0.35, st: s(-1.5) }];
     case "sac":
       return [{ at: "end", len: 0.5, max: 0.3, st: s(2.5) }];
     case "hoi":
@@ -37,7 +41,7 @@ function bends(tone: Tone, strength: number): Bend[] {
         { at: "end", len: 0.4, max: 0.25, st: s(3) },
       ];
     case "nang":
-      return [{ at: "end", len: 0.4, max: 0.2, st: s(-3) }];
+      return [{ at: "end", len: 0.4, max: 0.2, st: s(-2) }];
     default:
       return [];
   }
@@ -176,10 +180,16 @@ export function readSyllable(word: string): { onset: Segment[]; nucleus: string;
   if (!nucleus) return null;
   // a before an off-glide u y is the short ă (au, ay), â's before them too (âu, ây)
   if (nucleus === "a" && (codaSpelling === "u" || codaSpelling === "y")) nucleus = "ɐ";
-  // Hà Nội's anh ach ênh êch glide to i before the closure ([ajŋ] [ajk] [ejŋ] [ejk])
+  // Hà Nội's anh ach ênh êch glide to i before the closure ([ăjŋ̟] [ăjk̟] [ə̆jŋ̟] [ə̆jk̟]); inh ich
+  // open to [ɪ] (and keep their front closure: the engine's ŋ pulls a front vowel back, as 英 ying)
   if ((codaSpelling === "nh" || codaSpelling === "ch") && (nucleus === "a" || nucleus === "e")) {
     nucleus = nucleus === "a" ? "aɪ" : "eɪ";
     coda = [{ ipa: codaSpelling === "nh" ? "ŋ" : "k" }];
+  } else if ((codaSpelling === "nh" || codaSpelling === "ch") && nucleus === "i") nucleus = "ɪ";
+  // and its ong ông ung, oc ôc uc round into the velar ([ăwŋ͡m] [ə̆wŋ͡m] [ʊŋ͡m]); not oo (xoong, boong)
+  if ((codaSpelling === "ng" || codaSpelling === "c") && rest.length === 1) {
+    const rounded: Record<string, string> = { "ɔ": "aʊ̠", o: "əʊ̠", u: "ʊ" };
+    if (rounded[nucleus]) nucleus = rounded[nucleus];
   }
   // an off-glide joins its vowel where the engine has that falling diphthong
   const glide = coda[0]?.ipa;
@@ -295,4 +305,46 @@ export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllabl
     });
   }
   return { syllables: out, skipped };
+}
+
+/** A falling diphthong's first vowel (the engine's planner.rs `expand`). */
+const HELD: Record<string, string> = { "aɪ": "a", "aʊ": "a", "ɔɪ": "ɔ", oi: "o", "əʊ": "ə", "eu̝": "e", "iu̝": "i", "u̝i": "u̝", "aʊ̠": "a", "əʊ̠": "ə", "eɪ": "e", ie: "i", "ʊɔ": "u̝" };
+
+/** A ngã note at least this long (s) is sung broken: its glottal break as a catch in the note. */
+const BREAK_MIN = 0.3;
+/** Share of the note before ngã's break (the catch comes at about a third). */
+const BREAK_AT = 0.4;
+
+/**
+ * Ngã is a broken tone: in Hà Nội the voice catches in the glottis about a third of the way in, then
+ * rises ("A laryngographic and laryngoscopic study of Northern Vietnamese tones", Phonetica 2010). A pitch bend alone sang
+ * it as a dip; here a long enough ngã note is cut in two at the break, the second half starting with
+ * a soft glottal catch [ʔ] on the same vowel and carrying the rise. Shorter notes keep the bends.
+ */
+export function breakNga(p: SungPhrase): SungPhrase {
+  const notes: SungNote[] = [];
+  const index: number[] = [];
+  p.notes.forEach((n, i) => {
+    const s = n.syl;
+    const nga = !s.melisma && s.text !== "~" && splitTone(s.text).tone === "nga";
+    if (!nga || n.beats < BREAK_MIN) {
+      notes.push(n);
+      index.push(p.index[i]);
+      return;
+    }
+    const [dip, rise] = s.pitch ?? [];
+    // the first half holds the vowel itself: a diphthong (mãi, ngõ) glides off only once, at the end
+    const first: Syllable = {
+      ...s,
+      nucleus: { ...s.nucleus, ipa: HELD[s.nucleus.ipa] ?? s.nucleus.ipa },
+      coda: [],
+      wordEnd: false,
+      phraseEnd: false,
+      pitch: dip ? [{ ...dip, at: "end", len: 0.5, max: 0.1 }] : [],
+    };
+    const second: Syllable = { ...s, text: "", onset: [{ ipa: "ʔ", dur: 0.04 }], pitch: rise ? [rise] : [], voiceLag: undefined };
+    notes.push({ ...n, beats: n.beats * BREAK_AT, syl: first }, { ...n, beats: n.beats * (1 - BREAK_AT), syl: second });
+    index.push(p.index[i], p.index[i]);
+  });
+  return { ...p, notes, index };
 }

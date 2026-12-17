@@ -13,7 +13,7 @@ import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
 import { renderVocal, zip } from "../src/midisong/render.ts";
 import { SoundFont, splitSoundFont, wavSamples } from "../src/midisong/sf2.ts";
-import { vietnameseSyllables } from "../src/midisong/vietnamese.ts";
+import { breakNga, vietnameseSyllables } from "../src/midisong/vietnamese.ts";
 
 const engine = await Chimera.load(new Uint8Array(readFileSync(WASM_PATH)));
 engine.loadDictionary(gunzipSync(readFileSync(new URL("../public/data/cmudict.txt.gz", import.meta.url))).toString());
@@ -84,7 +84,7 @@ describe("MIDI song page", () => {
   test("Vietnamese rhymes sing as one closing movement, as Mandarin's do (lòng was lɔ + a held ŋ)", () => {
     const { syllables } = vietnameseSyllables("nắng lòng chàng đông anh sách hai cau");
     const read = syllables.map((s) => [s.onset.map((x) => x.ipa).join(""), s.nucleus.ipa, s.coda.map((x) => x.ipa).join("")].join("."));
-    expect(read).toEqual(["n.ɐ.ŋ", "l.ɔ.ŋ", "tɕ.a.ŋ", "d.o.ŋ", "ʔ.aɪ.ŋ", "s.aɪ.k", "h.aɪ.", "k.aʊ."]);
+    expect(read).toEqual(["n.ɐ.ŋ", "l.aʊ̠.ŋ", "tɕ.a.ŋ", "d.əʊ̠.ŋ", "ʔ.aɪ.ŋ", "s.aɪ.k", "h.aɪ.", "k.aʊ."]);
     for (const s of syllables) {
       expect(s.closing).toBe(0.2);
       expect(s.onsetShare).toBe(0.55);
@@ -93,6 +93,22 @@ describe("MIDI song page", () => {
     // the vowel before a final nasal is nasalised, before a stop it isn't
     expect(syllables[1].nasalLead).toBe(0.6);
     expect(syllables[5].nasalLead).toBeUndefined();
+    // Hà Nội's other rhymes: ung ôc round into the final, inh opens to ɪ, oo (xoong) stays [ɔ]
+    const more = vietnameseSyllables("cũng bốc tình xoong").syllables.map((s) => s.nucleus.ipa + s.coda.map((x) => x.ipa).join(""));
+    expect(more).toEqual(["ʊŋ", "əʊ̠k", "ɪɲ", "ɔŋ"]);
+  });
+
+  test("a long ngã note is sung broken: a glottal catch on the same vowel, the rise after it", () => {
+    const { syllables } = vietnameseSyllables("mãi nhé, ngã");
+    const notes = syllables.map((syl, i) => ({ midi: 60, beats: [0.5, 0.5, 0.2][i], syl }));
+    const p = breakNga({ t0: 0, notes, index: [3, 4, 5] });
+    expect(p.notes.map((n) => n.syl.onset.map((x) => x.ipa).join("") + "." + n.syl.nucleus.ipa)).toEqual(["m.a", "ʔ.aɪ", "ɲ.ɛ", "ŋ.a"]);
+    expect(p.index).toEqual([3, 3, 4, 5]);
+    expect(p.notes[0].beats + p.notes[1].beats).toBeCloseTo(0.5);
+    expect(p.notes[1].syl.pitch?.[0].st).toBeGreaterThan(0);
+    // the short ngã keeps its bends; the phrase still ends where the lyric did
+    expect(p.notes[3].syl.pitch?.length).toBe(2);
+    expect(p.notes[2].syl.phraseEnd).toBe(true);
   });
 
   test("the voice sings Vietnamese with its tone bends: sound, no NaN", async () => {

@@ -10,7 +10,7 @@ import { PRE_ROLL, renderVocal, wav, zip, type VoiceOptions } from "./render.ts"
 import { SoundFont, wavSamples } from "./sf2.ts";
 import { bandNotes, GM, SoundFontPlayer, type PlayNote } from "./synth.ts";
 import { demoMidi } from "./demo.ts";
-import { vietnameseSyllables } from "./vietnamese.ts";
+import { breakNga, vietnameseSyllables } from "./vietnamese.ts";
 import type { BodyMix, Lang, Syllable } from "../wasm/types.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -236,6 +236,7 @@ function remap(): void {
   const r = assign(melody, syls, skip, extra, la);
   assigned = r.notes;
   song = phrases(melody, assigned, shiftVocal(), speed());
+  if (lang() === "vi") song = song.map(breakNga);
   vocal = null;
   const sung = assigned.filter((a) => a.syl).length;
   const lyricNotes = assigned.filter((a) => a.from >= 0).length;
