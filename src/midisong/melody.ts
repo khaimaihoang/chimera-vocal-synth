@@ -18,9 +18,11 @@ export interface MelodyNote {
 const CHORD = 0.03;
 /** a gap longer than this between two notes is a rest: the phrase ends and the voice breathes (s) */
 export const REST_GAP = 0.18;
-/** A held-on note (`phrases`' sustain) ends this long (s) before the next note: a breath, and room
- * for the next word's first consonant. */
-export const SUSTAIN_GAP = 0.12;
+/** A held-on note (`holdEnds`) ends this long (s) before the next note: a breath, and room for the
+ * next word's first consonant, which starts 70-100 ms before its beat. At 120 ms the held vowel ran
+ * straight into it (ta về: sound until 10 ms before the v; nắng ơi, 70 ms of silence) and a listener
+ * heard the words linked; 250 leaves 150 ms or more of silence. */
+export const SUSTAIN_GAP = 0.25;
 /** notes shorter than this are dropped (grace notes, glitches) (s) */
 const MIN_NOTE = 0.04;
 

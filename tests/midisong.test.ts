@@ -120,6 +120,23 @@ describe("MIDI song page", () => {
     expect(last(holdEnds(song, mel, 1, 0))).toEqual([0.2, 0.2]);
   });
 
+  test("a note held by Ngân stops before the next word: silence between them, not a slur", async () => {
+    // "ta" staccato, "về" a second later: held as long as Ngân allows, at 120 ms the vowel ran into the v
+    const mel = [
+      { t: 0.5, dur: 0.2, midi: 60 },
+      { t: 2.0, dur: 0.6, midi: 62 },
+    ];
+    const { syllables } = vietnameseSyllables("ta về");
+    const song = holdEnds(phrases(mel, assign(mel, syllables, new Set(), "la", null).notes).map(vietnamesePhrase), mel, 1, 5);
+    const r = await renderVocal(engine, song, { body: { female: 0, child: 0 }, vibrato: 30, tension: 0.55, breathiness: 0.1, drift: 0.3, pressure: 9 }, 16000);
+    const rms: number[] = [];
+    for (let i = 0; i + 160 <= r.audio.length; i += 160) rms.push(Math.sqrt(r.audio.subarray(i, i + 160).reduce((s, x) => s + x * x, 0) / 160));
+    const peak = Math.max(...rms);
+    // 10 ms frames from the held note's middle to the next beat (render time = song time + 0.6 s pre-roll)
+    const quiet = rms.slice(Math.round((0.6 + 1.2) * 100), Math.round((0.6 + 2.0) * 100)).filter((x) => x < peak * 10 ** (-35 / 20)).length;
+    expect(quiet).toBeGreaterThanOrEqual(12);
+  });
+
   test("người+hầu shares one note: two syllables, the note split evenly, the line end on the last", () => {
     const { syllables } = vietnameseSyllables("Người+hầu ơi, cô+gái+ấy - đi.");
     expect(syllables.map((s) => s.text)).toEqual(["Người+hầu", "ơi", "cô+gái+ấy", "~", "đi"]);
