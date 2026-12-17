@@ -13,7 +13,7 @@ import { bandNotes as band } from "../src/midisong/synth.ts";
 import { Chimera } from "../src/midisong/chimera.ts";
 import { renderVocal, zip } from "../src/midisong/render.ts";
 import { SoundFont, splitSoundFont, wavSamples } from "../src/midisong/sf2.ts";
-import { breakNga, vietnameseSyllables } from "../src/midisong/vietnamese.ts";
+import { breakNga, vietnamesePhrase, vietnameseSyllables } from "../src/midisong/vietnamese.ts";
 
 const engine = await Chimera.load(new Uint8Array(readFileSync(WASM_PATH)));
 engine.loadDictionary(gunzipSync(readFileSync(new URL("../public/data/cmudict.txt.gz", import.meta.url))).toString());
@@ -96,6 +96,20 @@ describe("MIDI song page", () => {
     // Hà Nội's other rhymes: ung ôc round into the final, inh opens to ɪ, oo (xoong) stays [ɔ]
     const more = vietnameseSyllables("cũng bốc tình xoong").syllables.map((s) => s.nucleus.ipa + s.coda.map((x) => x.ipa).join(""));
     expect(more).toEqual(["ʊŋ", "əʊ̠k", "ɪɲ", "ɔŋ"]);
+  });
+
+  test("người+hầu shares one note: two syllables, the note split evenly, the line end on the last", () => {
+    const { syllables } = vietnameseSyllables("Người+hầu ơi, cô+gái+ấy - đi.");
+    expect(syllables.map((s) => s.text)).toEqual(["Người+hầu", "ơi", "cô+gái+ấy", "~", "đi"]);
+    const notes = syllables.map((syl, i) => ({ midi: 60 + i, beats: 0.6, syl: { ...syl } }));
+    const p = vietnamesePhrase({ t0: 0, notes, index: [0, 1, 2, 3, 4] });
+    expect(p.notes.map((n) => `${n.syl.text}@${n.midi}`)).toEqual(["Người@60", "hầu@60", "ơi@61", "cô@62", "gái@62", "ấy@62", "~@63", "đi@64"]);
+    expect(p.notes.map((n) => +n.beats.toFixed(2))).toEqual([0.3, 0.3, 0.6, 0.2, 0.2, 0.2, 0.6, 0.6]);
+    expect(p.index).toEqual([0, 0, 1, 2, 2, 2, 3, 4]);
+    expect(p.notes.map((n) => !!n.syl.phraseEnd)).toEqual([false, false, true, false, false, false, false, true]);
+    // the - after a joined note holds its last syllable's vowel, and the engine gets no extra field
+    expect(p.notes[6].syl.nucleus.ipa).toBe(p.notes[5].syl.nucleus.ipa);
+    expect(p.notes.every((n) => !("__joined" in n.syl))).toBe(true);
   });
 
   test("a long ngã note is sung broken: a glottal catch on the same vowel, the rise after it", () => {

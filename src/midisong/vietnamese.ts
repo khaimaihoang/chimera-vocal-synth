@@ -260,21 +260,31 @@ function splitTone(word: string): { bare: string; tone: Tone } {
 
 /**
  * Vietnamese lyrics → one syllable a sung note. `-` or `~` alone holds the vowel before over
- * another note; a line end or , . ! ? ; : ends a phrase. `toneStrength` scales the tone bends
+ * another note; `+` between words shares one note between them (người+hầu: two syllables, one
+ * note, split evenly when sung: see `joinedOf`, `vietnamesePhrase`); a line end or , . ! ? ; :
+ * ends a phrase. `toneStrength` scales the tone bends
  * (0: none, 1: full). Syllables that don't read as Vietnamese are skipped and returned in `skipped`.
  */
 export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllables: Syllable[]; skipped: string[] } {
   const out: Syllable[] = [];
   const skipped: string[] = [];
-  const tokens = text.match(/[\p{L}̀-ͯ]+|[-~]+|[,.!?;:\n]/gu) ?? [];
+  const tokens = text.match(/[\p{L}̀-ͯ]+|[-~+]+|[,.!?;:\n]/gu) ?? [];
+  let join = false;
   for (const tok of tokens) {
     const last = out[out.length - 1];
+    if (/^\++$/.test(tok)) {
+      join = !!last && !last.melisma;
+      continue;
+    }
     if (/^[,.!?;:\n]$/.test(tok)) {
       if (last) last.phraseEnd = true;
       continue;
     }
     if (/^[-~]+$/.test(tok)) {
-      if (last) out.push({ ...last, text: "~", onset: [], coda: last.coda, melisma: true, phraseEnd: false, pitch: undefined, voiceLag: undefined });
+      join = false;
+      // the held vowel is the note's last syllable's (người+hầu - holds hầu's)
+      const base = last && (joinedOf(last).at(-1) ?? last);
+      if (base) out.push({ ...base, text: "~", onset: [], coda: base.coda, melisma: true, phraseEnd: false, pitch: undefined, voiceLag: undefined });
       continue;
     }
     const { bare, tone } = splitTone(tok);
@@ -287,10 +297,12 @@ export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllabl
     // nặng without a closing consonant ends in a glottal catch
     if (tone === "nang" && !coda.some((c) => "ptkc".includes(c.ipa[0]))) coda.push({ ipa: "ʔ" });
     const pitch = toneStrength > 0 ? bends(tone, toneStrength) : [];
+    const joinThis = join;
+    join = false;
     // a syllable written with no initial starts with a soft glottal catch (anh, ơi, uống)
     const onset = r.onset.length ? r.onset : [{ ipa: "ʔ" }];
     const lag = voiceLag(onset);
-    out.push({
+    const syl: Syllable = {
       text: tok,
       onset: onset.map((c) => (ONSET_DUR[c.ipa] ? { ...c, dur: ONSET_DUR[c.ipa] } : c)),
       nucleus: { ipa: r.nucleus, stress: 1 },
@@ -302,9 +314,23 @@ export function vietnameseSyllables(text: string, toneStrength = 0.6): { syllabl
       onsetShare: ONSET_SHARE,
       ...(coda.length && "mnŋɲ".includes(coda[0].ipa) ? { nasalLead: NASAL_LEAD } : {}),
       ...(lag ? { voiceLag: lag } : {}),
-    });
+    };
+    if (joinThis && last) {
+      // sung on the note before, after its own syllables: the note shows them all
+      out[out.length - 1] = { ...last, text: `${last.text}+${tok}`, [JOINED_KEY]: [...joinedOf(last), syl] } as Syllable;
+    } else out.push(syl);
   }
   return { syllables: out, skipped };
+}
+
+/** The syllables `+` put on a note after its own (người+hầu: hầu) ride on the note's syllable in
+ * this field, which its copies keep (`phrases` spreads them); `splitJoined` takes it off before
+ * the engine sees the syllable. */
+const JOINED_KEY = "__joined";
+
+/** The syllables sung on a note after its own, if `+` joined any (none: []). */
+export function joinedOf(s: Syllable): Syllable[] {
+  return (s as unknown as Record<string, Syllable[] | undefined>)[JOINED_KEY] ?? [];
 }
 
 /** A falling diphthong's first vowel (the engine's planner.rs `expand`). */
@@ -347,4 +373,36 @@ export function breakNga(p: SungPhrase): SungPhrase {
     index.push(p.index[i], p.index[i]);
   });
   return { ...p, notes, index };
+}
+
+/**
+ * The notes `+` shares between syllables split into one note each, evenly (người+hầu on a crotchet:
+ * two quavers), at the note's pitch. The note's tone bends go with each syllable; the phrase's
+ * line end, with the last.
+ */
+export function splitJoined(p: SungPhrase): SungPhrase {
+  const notes: SungNote[] = [];
+  const index: number[] = [];
+  p.notes.forEach((n, i) => {
+    const more = n.syl.melisma ? [] : joinedOf(n.syl);
+    const { [JOINED_KEY]: _, ...own } = n.syl as Syllable & { [JOINED_KEY]?: unknown };
+    if (!more.length) {
+      notes.push({ ...n, syl: own as Syllable });
+      index.push(p.index[i]);
+      return;
+    }
+    const parts: Syllable[] = [{ ...(own as Syllable), text: (own as Syllable).text.split("+")[0] }, ...more];
+    const beats = n.beats / parts.length;
+    parts.forEach((syl, k) => {
+      const last = k === parts.length - 1;
+      notes.push({ ...n, beats, syl: { ...syl, phraseEnd: last ? !!n.syl.phraseEnd : false } });
+      index.push(p.index[i]);
+    });
+  });
+  return { ...p, notes, index };
+}
+
+/** A Vietnamese phrase as sung: joined syllables split onto their notes, long ngã notes broken. */
+export function vietnamesePhrase(p: SungPhrase): SungPhrase {
+  return breakNga(splitJoined(p));
 }
